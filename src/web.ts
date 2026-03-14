@@ -1,100 +1,77 @@
 import { WebPlugin } from '@capacitor/core';
 
 import type {
-  CapacitorScreenOrientationPlugin,
-  OrientationLockOptions,
-  OrientationType,
-  ScreenOrientationResult,
-  StartOrientationTrackingOptions,
+  GetCurrentOrientationResult,
+  LockOptions,
+  ScreenOrientationChange,
+  ScreenOrientationPlugin,
 } from './definitions';
+import { OrientationType } from './definitions';
 
-export class CapacitorScreenOrientationWeb extends WebPlugin implements CapacitorScreenOrientationPlugin {
-  private readonly pluginVersion = '1.0.0';
+export class ScreenOrientationWeb
+  extends WebPlugin
+  implements ScreenOrientationPlugin
+{
+  private readonly isSupported: boolean;
 
   constructor() {
     super();
-    if (window.screen?.orientation) {
-      window.screen.orientation.addEventListener('change', () => {
-        this.notifyListeners('screenOrientationChange', {
-          type: this.mapOrientationType(window.screen.orientation.type),
-        });
-      });
-    }
-  }
-
-  async orientation(): Promise<ScreenOrientationResult> {
-    if (!window.screen?.orientation) {
-      throw this.unavailable('Screen Orientation API not available');
-    }
-    return {
-      type: this.mapOrientationType(window.screen.orientation.type),
-    };
-  }
-
-  async lock(options: OrientationLockOptions): Promise<void> {
-    const screenOrientation = window.screen?.orientation as any;
-    if (!screenOrientation?.lock) {
-      throw this.unavailable('Screen Orientation lock not available');
-    }
-
-    // bypassOrientationLock is only supported on iOS native platform
-    // Silently ignore it on web
-
     try {
-      await screenOrientation.lock(options.orientation);
-    } catch (error) {
-      throw new Error(`Failed to lock orientation: ${error}`);
+      this.isSupported = 'orientation' in screen;
+    } catch {
+      this.isSupported = false;
+    }
+
+    if (this.isSupported) {
+      screen.orientation.addEventListener(
+        'change',
+        this.handleOrientationChange,
+      );
     }
   }
 
-  async unlock(): Promise<void> {
-    const screenOrientation = window.screen?.orientation as any;
-    if (!screenOrientation?.unlock) {
-      throw this.unavailable('Screen Orientation unlock not available');
+  public async lock(options: LockOptions): Promise<void> {
+    if (!this.isSupported) {
+      this.throwUnsupportedError();
     }
-    screenOrientation.unlock();
+    const type = options?.type ?? screen.orientation.type;
+    await screen.orientation.lock(type);
   }
 
-  async startOrientationTracking(_options?: StartOrientationTrackingOptions): Promise<void> {
-    // Motion-based orientation tracking is only supported on iOS
-    // Silently ignore on web
-    console.warn('Motion-based orientation tracking is not available on web platform', _options);
+  public async unlock(): Promise<void> {
+    if (!this.isSupported) {
+      this.throwUnsupportedError();
+    }
+    screen.orientation.unlock();
   }
 
-  async stopOrientationTracking(): Promise<void> {
-    // Motion-based orientation tracking is only supported on iOS
-    // Silently ignore on web
+  public async getCurrentOrientation(): Promise<GetCurrentOrientationResult> {
+    if (!this.isSupported) {
+      this.throwUnsupportedError();
+    }
+    switch (screen.orientation.type) {
+      case 'landscape-primary':
+        return { type: OrientationType.LANDSCAPE_PRIMARY };
+      case 'landscape-secondary':
+        return { type: OrientationType.LANDSCAPE_SECONDARY };
+      case 'portrait-secondary':
+        return { type: OrientationType.PORTRAIT_SECONDARY };
+      default:
+        return { type: OrientationType.PORTRAIT_PRIMARY };
+    }
   }
 
-  async isOrientationLocked(): Promise<{
-    locked: boolean;
-    physicalOrientation?: OrientationType;
-    uiOrientation: OrientationType;
-  }> {
-    const orientationResult = await this.orientation();
-    return {
-      locked: false,
-      uiOrientation: orientationResult.type,
+  private handleOrientationChange = async () => {
+    const result = await this.getCurrentOrientation();
+    const changeEvent: ScreenOrientationChange = {
+      type: result.type,
     };
-  }
+    this.notifyListeners('screenOrientationChange', changeEvent);
+  };
 
-  async getPluginVersion(): Promise<{ version: string }> {
-    return { version: this.pluginVersion };
-  }
-
-  private mapOrientationType(type: string): OrientationType {
-    if (type.includes('portrait-primary') || type === 'portrait-primary') {
-      return 'portrait-primary';
-    }
-    if (type.includes('portrait-secondary') || type === 'portrait-secondary') {
-      return 'portrait-secondary';
-    }
-    if (type.includes('landscape-primary') || type === 'landscape-primary') {
-      return 'landscape-primary';
-    }
-    if (type.includes('landscape-secondary') || type === 'landscape-secondary') {
-      return 'landscape-secondary';
-    }
-    return 'portrait-primary'; // default fallback
+  private throwUnsupportedError(): never {
+    throw this.unavailable(
+      'Screen Orientation API not available in this browser.',
+    );
   }
 }
