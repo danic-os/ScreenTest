@@ -13,6 +13,7 @@
     "ios/Sources",
     "ios/Tests",
     "Package.swift",
+    "scripts/modify_app_delegate.js",
     "CapgoCapacitorScreenOrientation.podspec"
   ],
   "author": "Cap-go <contact@capgo.app>",
