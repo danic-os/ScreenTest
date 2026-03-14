@@ -12,7 +12,8 @@
     "dist/",
     "ios/Plugin/",
     "CapawesomeCapacitorScreenOrientation.podspec",
-    "Package.swift"
+    "Package.swift",
+    "scripts/modify_app_delegate.js"
   ],
   "author": "Robin Genz <mail@robingenz.dev>",
   "license": "MIT",
